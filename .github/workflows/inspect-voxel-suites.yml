@@ -6,7 +6,7 @@ on:
     paths:
       - .github/workflows/inspect-voxel-suites.yml
 permissions:
-  contents: read
+  contents: write
 jobs:
   extract:
     runs-on: ubuntu-latest
@@ -23,6 +23,24 @@ jobs:
           cat extracted/CONTENTS.txt
           echo "=== HTML TITLES / APP IDENTIFIERS ==="
           grep -RniE '<title>|app(name|Name)|product(name|Name)|KubeKraft|BlockGrid|GridCraft' extracted --include='*.html' --include='*.json' --include='*.md' || true
+      - name: Publish extracted source on inspection branch
+        run: |
+          set -euo pipefail
+          mkdir -p integration-source/master-builders integration-source/web-builders integration-source/companions
+          cp -R extracted/master/voxel-master-suite-v5/builders/. integration-source/master-builders/
+          cp -R extracted/web-builders/. integration-source/web-builders/
+          cp extracted/master/voxel-master-suite-v5/shared/contract_adapter.js integration-source/contract_adapter.js
+          cp extracted/master/voxel-master-suite-v5/README.md integration-source/MASTER-README.md
+          cp extracted/web-builders/README.md integration-source/WEB-BUILDERS-README.md
+          cp -R extracted/master/voxel-master-suite-v5/companions/. integration-source/companions/
+          find integration-source -type d -name __pycache__ -prune -exec rm -rf {} +
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add integration-source
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish extracted voxel builder sources for NOVA integration"
+            git push
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: voxel-suite-extracted
