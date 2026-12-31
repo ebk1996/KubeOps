@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GridCraft — Architectural CSS Grid Builder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    html,body{margin:0;height:100%;overflow:hidden;background:#04101a;color:#e0f2fe;font-family:ui-monospace,SFMono-Regular,monospace;user-select:none}
+    .bp{background:rgba(7,25,41,.88);backdrop-filter:blur(10px);border:1px solid rgba(56,189,248,.35)}
+    canvas{display:block;width:100%;height:100%;touch-action:none}
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <div class="bp pointer-events-auto rounded-xl px-3.5 py-2 flex items-center gap-3">
+      <span class="font-bold text-sky-300">GRIDCRAFT</span>
+      <span class="text-xs text-sky-200/70 hidden sm:inline">Spatial CSS Grid &amp; design-system blueprint compiler</span>
+    </div>
+    <div class="bp pointer-events-auto rounded-xl p-1.5 flex items-center gap-1.5 text-xs">
+      <button id="gap-btn" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/40">Gap: 1.25rem</button>
+      <button id="export-btn" class="px-3 py-1.5 rounded-lg bg-cyan-500/25 border border-cyan-400/50 text-cyan-100">Export CSS Grid</button>
+    </div>
+  </header>
+
+  <nav id="hotbar" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 bp rounded-2xl p-1.5 flex gap-1.5 text-xs"></nav>
+
+  <div id="modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 p-4">
+    <div class="bp rounded-2xl w-full max-w-3xl max-h-[82vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-sky-500/30 flex items-center justify-between">
+        <span class="text-sm text-sky-200">GridCraft Blueprint Output</span>
+        <button id="close-modal" class="px-3 py-1 rounded-lg bg-sky-950 text-xs">Close</button>
+      </div>
+      <pre id="code-out" class="p-4 overflow-auto text-xs text-sky-100 bg-slate-950 flex-1"></pre>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const TYPES=[{id:'nav',k:'1',label:'NAV',c:0x38bdf8},{id:'hero',k:'2',label:'HERO',c:0x22d3ee},{id:'card',k:'3',label:'CARD',c:0x0284c7},{id:'cta',k:'4',label:'CTA',c:0x34d399},{id:'footer',k:'5',label:'FOOT',c:0x475569}];
+      const MAP=Object.fromEntries(TYPES.map(t=>[t.id,t]));
+      const blocks=new Map(); let active='card', erase=false, hovered=null, gapIdx=0;
+      const GAPS=['1.25rem','0.75rem','2rem'];
+      const key=(x,y,z)=>`${x},${y},${z}`;
+
+      const canvas=document.getElementById('c');
+      const renderer=new THREE.WebGLRenderer({canvas,antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+      const scene=new THREE.Scene(); scene.background=new THREE.Color(0x04101a);
+      const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,0.1,150);
+      scene.add(new THREE.HemisphereLight(0x7dd3fc,0x04101a,1));
+      const grid=new THREE.GridHelper(20,20,0x0ea5e9,0x0c2d48); grid.position.y=-0.5; scene.add(grid);
+      const floor=new THREE.Mesh(new THREE.PlaneGeometry(20,20).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({visible:false})); floor.position.y=-0.5; floor.userData.floor=true; scene.add(floor);
+      const group=new THREE.Group(); scene.add(group);
+      const ghost=new THREE.Mesh(new THREE.BoxGeometry(1.02,1.02,1.02),new THREE.MeshBasicMaterial({color:0x38bdf8,transparent:true,opacity:0.35})); ghost.visible=false; scene.add(ghost);
+      const sph=new THREE.Spherical(12.5,1.05,0.5), target=new THREE.Vector3(0,1,0);
+      const syncCam=()=>{camera.position.setFromSpherical(sph).add(target);camera.lookAt(target);}; syncCam();
+
+      function rebuild(){
+        while(group.children.length)group.remove(group.children[0]);
+        blocks.forEach(b=>{
+          const m=new THREE.Mesh(new THREE.BoxGeometry(0.95,0.95,0.95),new THREE.MeshStandardMaterial({color:MAP[b.type].c,roughness:0.5}));
+          m.position.set(b.x,b.y,b.z); m.userData.coord={x:b.x,y:b.y,z:b.z}; group.add(m);
+          const edges=new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),new THREE.LineBasicMaterial({color:0xbae6fd}));
+          edges.position.copy(m.position); group.add(edges);
+        });
+      }
+      [[-2,1,-1,'nav'],[0,1,-1,'hero'],[2,1,-1,'cta'],[-2,1,0,'card'],[-1,1,0,'card'],[0,1,0,'card'],[1,1,0,'card'],[2,1,0,'card'],[0,0,1,'footer']].forEach(([x,y,z,type])=>blocks.set(key(x,y,z),{x,y,z,type}));
+      rebuild();
+
+      const ray=new THREE.Raycaster(), ndc=new THREE.Vector2(-9,-9);
+      let drag=false,moved=false,last={x:0,y:0};
+      canvas.addEventListener('pointermove',e=>{
+        const r=canvas.getBoundingClientRect(); ndc.x=((e.clientX-r.left)/r.width)*2-1; ndc.y=-((e.clientY-r.top)/r.height)*2+1;
+        if(drag){const dx=e.clientX-last.x,dy=e.clientY-last.y;if(Math.hypot(dx,dy)>4)moved=true;sph.theta-=dx*0.008;sph.phi=Math.max(0.2,Math.min(1.52,sph.phi-dy*0.008));syncCam();last={x:e.clientX,y:e.clientY};return;}
+        ray.setFromCamera(ndc,camera); const hits=ray.intersectObjects([...group.children,floor],false);
+        if(!hits.length){hovered=null;ghost.visible=false;return;}
+        const h=hits[0];
+        if(h.object.userData.floor){const x=Math.round(h.point.x),z=Math.round(h.point.z);hovered={hit:null,place:{x,y:0,z}};ghost.visible=!erase;ghost.position.set(x,0,z);}
+        else if(h.object.userData.coord){const c=h.object.userData.coord,n=h.face.normal;hovered={hit:c,place:{x:c.x+Math.round(n.x),y:Math.max(0,c.y+Math.round(n.y)),z:c.z+Math.round(n.z)}};ghost.visible=!erase;ghost.position.set(hovered.place.x,hovered.place.y,hovered.place.z);}
+      });
+      canvas.addEventListener('pointerdown',e=>{drag=true;moved=false;last={x:e.clientX,y:e.clientY};});
+      window.addEventListener('pointerup',e=>{
+        if(drag&&!moved&&e.target===canvas&&hovered){
+          if(e.button===2||e.altKey||erase){if(hovered.hit){blocks.delete(key(hovered.hit.x,hovered.hit.y,hovered.hit.z));rebuild();}}
+          else{const p=hovered.place;if(p&&!blocks.has(key(p.x,p.y,p.z))){blocks.set(key(p.x,p.y,p.z),{x:p.x,y:p.y,z:p.z,type:active});rebuild();}}
+        }
+        drag=false;
+      });
+      canvas.addEventListener('contextmenu',e=>e.preventDefault());
+      canvas.addEventListener('wheel',e=>{e.preventDefault();sph.radius=Math.max(5,Math.min(26,sph.radius+e.deltaY*0.01));syncCam();},{passive:false});
+
+      const hb=document.getElementById('hotbar');
+      TYPES.forEach(t=>{const b=document.createElement('button');b.textContent=`${t.k}:${t.label}`;b.className='px-3 py-2 rounded-xl bg-sky-950/80 border border-sky-500/35';b.onclick=()=>{erase=false;active=t.id;};hb.appendChild(b);});
+      const eb=document.createElement('button');eb.textContent='X:ERASE';eb.className='px-3 py-2 rounded-xl bg-rose-950 border border-rose-500/40 text-rose-200';eb.onclick=()=>erase=!erase;hb.appendChild(eb);
+
+      document.getElementById('gap-btn').onclick=e=>{gapIdx=(gapIdx+1)%GAPS.length;e.target.textContent=`Gap: ${GAPS[gapIdx]}`;};
+      document.getElementById('export-btn').onclick=()=>{
+        const gap=GAPS[gapIdx];
+        const byZ=new Map(); Array.from(blocks.values()).forEach(b=>{if(!byZ.has(b.z))byZ.set(b.z,[]);byZ.get(b.z).push(b);});
+        const rows=Array.from(byZ.entries()).sort((a,b)=>a[0]-b[0]).map(([,cols])=>`<div style="display:grid;grid-template-columns:repeat(${Math.min(cols.length,4)},minmax(0,1fr));gap:${gap}">${cols.sort((a,b)=>a.x-b.x).map(b=>`<div style="border:1px solid #38bdf8;padding:1rem;border-radius:8px">${b.type.toUpperCase()}</div>`).join('')}</div>`).join('\n');
+        document.getElementById('code-out').textContent=`<!doctype html><body style="background:#04101a;color:#e0f2fe;font-family:monospace;padding:2rem"><main style="display:grid;gap:${gap};max-width:1040px;margin:0 auto">${rows}</main></body>`;
+        document.getElementById('modal').classList.remove('hidden');document.getElementById('modal').classList.add('flex');
+      };
+      document.getElementById('close-modal').onclick=()=>{document.getElementById('modal').classList.add('hidden');document.getElementById('modal').classList.remove('flex');};
+      addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='5'){erase=false;active=TYPES[+e.key-1].id;}if(e.key.toLowerCase()==='x')erase=!erase;});
+      (function loop(){requestAnimationFrame(loop);renderer.render(scene,camera);})();
+    })();
+  </script>
+</body>
+</html>
