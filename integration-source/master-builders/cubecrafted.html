@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CubeCrafted — CSS Grid Tactile Board</title>
+<style>
+  :root { --bg:#07090e; --panel:#0d111a; --border:#1f2937; --text:#e8edf5; --muted:#94a3b8; --a:#f59e0b; --b:#fb7185; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--border); gap:10px; flex-wrap:wrap; }
+  .title { display:flex; align-items:center; gap:10px; }
+  .dot { width:12px; height:12px; border-radius:3px; background:linear-gradient(135deg,var(--a),var(--b)); }
+  .pill { font-size:11px; color:var(--a); border:1px solid var(--border); padding:2px 8px; border-radius:999px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; }
+  button, select, input { background:#111827; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:12px; cursor:pointer; }
+  button.primary { background:linear-gradient(135deg,var(--a),var(--b)); color:#07090e; font-weight:700; border:none; }
+  .layout { flex:1; display:grid; grid-template-columns: 300px 1fr 340px; min-height:0; }
+  .pane { border-right:1px solid var(--border); padding:12px; overflow:auto; display:flex; flex-direction:column; gap:10px; }
+  .pane:last-child { border-right:none; }
+  .stage { position:relative; background:#05070c; overflow:hidden; }
+  canvas.three { width:100%; height:100%; display:block; }
+  .iso-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; padding:24px; height:100%; align-content:center; }
+  .iso-cell { background:#0d111a; border:1px solid var(--border); border-radius:10px; padding:12px; min-height:110px; display:flex; flex-direction:column; justify-content:space-between; cursor:pointer; }
+  .iso-cell.active { border-color:var(--a); box-shadow:0 0 0 1px var(--a); }
+  .ast-list { display:flex; flex-direction:column; gap:8px; padding:20px; height:100%; overflow:auto; }
+  .ast-node { background:#0d111a; border-left:4px solid var(--a); border-radius:8px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; }
+  pre { background:#050811; color:#86efac; border:1px solid var(--border); border-radius:10px; padding:12px; font-size:11px; overflow:auto; flex:1; white-space:pre-wrap; }
+  .card { background:#0d111a; border:1px solid var(--border); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:6px; font-size:12px; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .warn { color:#fbbf24; font-size:11px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <span class="dot"></span>
+    <strong>CubeCrafted</strong>
+    <span class="pill">CSS Grid Tactile Board</span>
+  </div>
+  <div class="bar">
+    <button onclick="craftSlice('crud')">Craft CRUD</button>
+    <button onclick="craftSlice('edge')">Craft Edge</button>
+    <button onclick="craftSlice('k8s')">Craft K8s+DB</button>
+    <button onclick="randomizeStyles()">Randomize Style</button>
+    <button class="primary" onclick="compileAll()">Redstone Compile</button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="pane">
+    <div class="card">
+      <strong>Minecraft Crafting Hotbar</strong>
+      <div class="row" id="hotbar"></div>
+    </div>
+    <div class="card">
+      <strong>Selected Block Contract</strong>
+      <input id="inp-label" placeholder="Label" />
+      <input id="inp-route" placeholder="/api/voxel/items" />
+      <div class="row">
+        <select id="inp-method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
+        <select id="inp-shape">
+          <option value="box">box</option><option value="sphere">sphere</option><option value="cylinder">cylinder</option>
+          <option value="cone">cone</option><option value="torus">torus</option><option value="octahedron">octahedron</option>
+        </select>
+      </div>
+      <div class="row">
+        <button onclick="addBlock()">+ Place</button>
+        <button onclick="removeSelected()">Remove</button>
+      </div>
+    </div>
+    <div class="card"><strong>Theme Token</strong><select id="t-sel"><option value="dark">dark</option><option value="light">light</option></select></div>
+    <div class="card">
+      <strong>Diagnostics</strong>
+      <div id="diag" class="warn">Ready</div>
+    </div>
+  </aside>
+  <main class="stage" id="stage"></main>
+  <aside class="pane">
+    <div class="row">
+      <select id="target-sel" onchange="renderTarget()">
+        <option value="contract">Contract JSON</option>
+        <option value="express">Express Router</option>
+        <option value="flask">Flask Blueprint</option>
+        <option value="mongo">Mongoose Schema</option>
+        <option value="worker">Cloudflare Worker</option>
+        <option value="k8s">Kubernetes YAML</option>
+      </select>
+      <button onclick="copyOut()">Copy</button>
+    </div>
+    <pre id="out"></pre>
+  </aside>
+</div>
+<script type="module">
+const ENGINE = 'iso-grid';
+const EDITION = 'cubecrafted';
+const TYPES = ['ui','api','mongo','flask','edge','k8s'];
+const SHAPES = ['box','sphere','cylinder','cone','torus','octahedron'];
+const PALETTES = [['#38bdf8','#818cf8'],['#f59e0b','#fb7185'],['#34d399','#22d3ee'],['#a78bfa','#f472b6']];
+let activeType = 'api';
+let gapPx = 20;
+let theme = 'dark';
+let blocks = [
+  { id:'1', type:'ui',    shape:'cylinder',   x:-1, y:0, z:0, label:'UI Layer',   route:'/api/voxel/items', method:'GET',  p:0 },
+  { id:'2', type:'api',   shape:'octahedron', x: 0, y:1, z:0, label:'API Route',  route:'/api/voxel/items', method:'POST', p:1 },
+  { id:'3', type:'mongo', shape:'sphere',     x: 1, y:0, z:0, label:'Mongo Coll', route:'voxel_items',      method:'POST', p:2 },
+  { id:'4', type:'k8s',   shape:'torus',      x: 0, y:2, z:1, label:'K8s Pod',    route:'default',          method:'GET',  p:3 },
+];
+let selectedId = blocks[1].id;
+let threeCtx = null;
+
+function normRoute(r) {
+  const s = String(r || '/api/voxel/items').trim().replace(/[^a-zA-Z0-9/_-]/g,'');
+  return s.startsWith('/') ? s : '/' + s;
+}
+
+function compileContract() {
+  const seen = new Set(), warnings = [], routes = [], models = [];
+  for (const b of blocks) {
+    if (['api','flask','edge'].includes(b.type)) {
+      const sig = `${b.method} ${normRoute(b.route)}`;
+      if (seen.has(sig)) warnings.push(`Duplicate route: ${sig}`);
+      seen.add(sig);
+      routes.push({ engine:b.type, method:b.method, route:normRoute(b.route), label:b.label, shape:b.shape });
+    }
+    if (b.type === 'mongo') models.push({ collection:b.route || 'voxel_items', label:b.label, shape:b.shape });
+  }
+  const pods = Math.min(Math.max(blocks.filter(b=>b.type==='k8s').length || 1, 1), 16);
+  return { schemaVersion:'voxel-contract/v1', namespace:'nova-sandbox', edition:EDITION, theme, gapPx, pods, routes, models, warnings, blockCount:blocks.length };
+}
+
+function buildArtifact(target, c) {
+  if (target === 'contract') return JSON.stringify(c, null, 2);
+  if (target === 'express') return `const router = require('express').Router();
+const CONTRACT = ${JSON.stringify(c.routes)};
+router.get('/healthz', (_q,r)=>r.json({ok:true,edition:EDITION}));
+router.get('/routes', (_q,r)=>r.json(CONTRACT));
+module.exports = router;`;
+  if (target === 'flask') return `from flask import Blueprint, jsonify
+bp = Blueprint('${EDITION}', __name__)
+ROUTES = ${JSON.stringify(c.routes).replace(/true/g,'True').replace(/false/g,'False')}
+@bp.get('/routes')
+def routes(): return jsonify(ROUTES)`;
+  if (target === 'mongo') return `const mongoose = require('mongoose');
+const Schema = new mongoose.Schema({ edition:String, gapPx:Number, models:Array }, { timestamps:true });
+module.exports = mongoose.model('${EDITION.replace(/[^a-zA-Z]/g,'')}Contract', Schema);`;
+  if (target === 'worker') return `export default { async fetch() { return Response.json(${JSON.stringify(c)}); } };`;
+  return `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${EDITION}-sandbox
+  namespace: nova-sandbox
+spec:
+  replicas: ${c.pods}
+  selector:
+    matchLabels: { app: ${EDITION}-sandbox }
+  template:
+    metadata:
+      labels: { app: ${EDITION}-sandbox }
+    spec:
+      containers:
+        - name: app
+          image: ghcr.io/nova-fleet/${EDITION}:v5
+          ports: [{ containerPort: 4000 }]`;
+}
+
+function renderHotbar() {
+  const el = document.getElementById('hotbar'); el.innerHTML = '';
+  TYPES.forEach(t => {
+    const btn = document.createElement('button');
+    btn.textContent = t.toUpperCase();
+    btn.style.borderColor = activeType === t ? '#f59e0b' : '';
+    btn.onclick = () => { activeType = t; renderHotbar(); };
+    el.appendChild(btn);
+  });
+}
+
+function syncInspector() {
+  const b = blocks.find(x => x.id === selectedId) || blocks[0];
+  if (!b) return;
+  selectedId = b.id;
+  document.getElementById('inp-label').value = b.label;
+  document.getElementById('inp-route').value = b.route;
+  document.getElementById('inp-method').value = b.method;
+  document.getElementById('inp-shape').value = b.shape;
+}
+
+function renderStage() {
+  const stage = document.getElementById('stage');
+  if (ENGINE === 'three') {
+    import('https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js').then(async (THREE) => {
+      const { OrbitControls } = await import('https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/controls/OrbitControls.js');
+      if (!threeCtx) {
+        stage.innerHTML = '<canvas class="three"></canvas>';
+        const canvas = stage.querySelector('canvas');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, stage.clientWidth/Math.max(stage.clientHeight,1), 0.1, 100);
+        camera.position.set(6,7,8);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
+        renderer.setSize(stage.clientWidth, stage.clientHeight);
+        const controls = new OrbitControls(camera, canvas);
+        scene.add(new THREE.AmbientLight(0xffffff,0.8));
+        const dl = new THREE.DirectionalLight(0xffffff,0.9); dl.position.set(6,10,6); scene.add(dl);
+        scene.add(new THREE.GridHelper(10,10,0x334155,0x1e293b));
+        const group = new THREE.Group(); scene.add(group);
+        threeCtx = { THREE, scene, camera, renderer, controls, group };
+        (function loop(){ requestAnimationFrame(loop); controls.update(); renderer.render(scene,camera); })();
+      }
+      const { THREE, group } = threeCtx;
+      while (group.children.length) group.remove(group.children[0]);
+      for (const b of blocks) {
+        const [c1] = PALETTES[b.p % PALETTES.length];
+        const geo = b.shape==='sphere' ? new THREE.SphereGeometry(0.45,16,12)
+          : b.shape==='cone' ? new THREE.ConeGeometry(0.46,0.9,14)
+          : b.shape==='torus' ? new THREE.TorusGeometry(0.35,0.12,10,20)
+          : b.shape==='octahedron' ? new THREE.OctahedronGeometry(0.48)
+          : new THREE.BoxGeometry(0.9,0.85,0.9);
+        const mat = new THREE.MeshStandardMaterial({ color:c1, emissive:b.id===selectedId?c1:'#000', emissiveIntensity:b.id===selectedId?0.4:0 });
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(b.x, b.y + 0.5, b.z);
+        group.add(m);
+      }
+    });
+  } else if (ENGINE === 'iso-grid') {
+    stage.innerHTML = `<div class="iso-grid" style="gap:${gapPx}px">${
+      blocks.map(b => `<div class="iso-cell ${b.id===selectedId?'active':''}" onclick="selectBlock('${b.id}')">
+        <small>${b.type.toUpperCase()} · ${b.shape}</small>
+        <strong>${b.label}</strong>
+        <span style="color:var(--muted);font-size:11px">${b.method} ${b.route}</span>
+      </div>`).join('')
+    }</div>`;
+  } else {
+    stage.innerHTML = `<div class="ast-list">${
+      blocks.map((b,i) => `<div class="ast-node" style="margin-left:${b.y*18}px;border-left-color:${PALETTES[b.p%PALETTES.length][0]}" onclick="selectBlock('${b.id}')">
+        <div><strong>#${i+1} &lt;${b.type} data-shape="${b.shape}"&gt;</strong><div style="color:var(--muted);font-size:11px">${b.label} — ${b.method} ${b.route}</div></div>
+        <span class="pill">z-index: ${b.y*10+1}</span>
+      </div>`).join('')
+    }</div>`;
+  }
+}
+
+window.selectBlock = (id) => { selectedId = id; syncInspector(); renderStage(); compileAll(); };
+window.addBlock = () => {
+  const b = { id:String(Date.now()), type:activeType, shape:SHAPES[blocks.length%SHAPES.length], x:(blocks.length%3)-1, y:blocks.length%3, z:Math.floor(blocks.length/3), label:activeType.toUpperCase()+' Node', route:'/api/voxel/items', method:'GET', p:blocks.length%PALETTES.length };
+  blocks.push(b); selectedId = b.id; syncInspector(); renderStage(); compileAll();
+};
+window.removeSelected = () => { blocks = blocks.filter(b=>b.id!==selectedId); selectedId = blocks[0]?.id || null; syncInspector(); renderStage(); compileAll(); };
+window.randomizeStyles = () => { blocks = blocks.map((b,i)=>({...b, shape:SHAPES[(SHAPES.indexOf(b.shape)+1+i)%SHAPES.length], p:(b.p+1)%PALETTES.length})); renderStage(); compileAll(); };
+window.craftSlice = (kind) => {
+  if (kind==='crud') blocks.push({id:String(Date.now())+'a',type:'api',shape:'octahedron',x:1,y:1,z:1,label:'CRUD API',route:'/api/voxel/orders',method:'POST',p:1},{id:String(Date.now())+'b',type:'mongo',shape:'sphere',x:2,y:0,z:1,label:'Orders Coll',route:'orders',method:'POST',p:2});
+  if (kind==='edge') blocks.push({id:String(Date.now())+'e',type:'edge',shape:'cone',x:-1,y:1,z:1,label:'Edge AST',route:'/edge/ast',method:'GET',p:0});
+  if (kind==='k8s') blocks.push({id:String(Date.now())+'k',type:'k8s',shape:'box',x:0,y:2,z:2,label:'Worker Pod',route:'nova-sandbox',method:'GET',p:3});
+  renderStage(); compileAll();
+};
+window.compileAll = () => {
+  const c = compileContract();
+  document.getElementById('diag').textContent = c.warnings.length ? c.warnings.join(' | ') : `OK: ${c.routes.length} routes, ${c.models.length} models, ${c.pods} pods`;
+  renderTarget(c);
+};
+window.renderTarget = (c = compileContract()) => {
+  const t = document.getElementById('target-sel').value;
+  document.getElementById('out').textContent = buildArtifact(t, c);
+};
+window.copyOut = () => navigator.clipboard.writeText(document.getElementById('out').textContent);
+
+['inp-label','inp-route','inp-method','inp-shape'].forEach(id => {
+  document.getElementById(id).addEventListener('input', e => {
+    const b = blocks.find(x=>x.id===selectedId); if (!b) return;
+    if (id==='inp-label') b.label = e.target.value;
+    if (id==='inp-route') b.route = e.target.value;
+    if (id==='inp-method') b.method = e.target.value;
+    if (id==='inp-shape') b.shape = e.target.value;
+    renderStage(); compileAll();
+  });
+});
+
+document.getElementById("t-sel").addEventListener("change", e => { theme = e.target.value; compileAll(); });
+renderHotbar(); syncInspector(); renderStage(); compileAll();
+</script>
+</body>
+</html>

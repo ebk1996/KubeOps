@@ -1,0 +1,8 @@
+{
+  "name": "cubecrafted-react",
+  "private": true,
+  "version": "5.0.0",
+  "dependencies": {
+    "react": "^19.0.0"
+  }
+}

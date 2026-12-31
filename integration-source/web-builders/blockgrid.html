@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BlockGrid — Spatial 3D Website Builder</title>
+<style>
+  :root {
+    --bg: #07090e;
+    --panel: rgba(13, 17, 26, 0.88);
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #e8edf5;
+    --muted: #8b95a8;
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+  #canvas-wrap { position: fixed; inset: 0; z-index: 1; }
+  #bg-particles { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  .topbar {
+    position: fixed; top: 14px; left: 16px; right: 16px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    pointer-events: none;
+  }
+  .brand, .actions {
+    pointer-events: auto;
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 14px;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+  }
+  .logo-dot {
+    width: 12px; height: 12px; border-radius: 3px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    box-shadow: 0 0 12px var(--accent);
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
+  .badge {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px;
+    padding: 2px 7px; border-radius: 99px;
+    background: rgba(255,255,255,0.06); color: var(--accent);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  button, select, input {
+    font-family: inherit; font-size: 12px; color: var(--text);
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; transition: 0.15s;
+  }
+  button:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.22); }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #07090e; font-weight: 700; border: none;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  .hotbar {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px; display: flex; gap: 6px;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+  }
+  .slot {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    padding: 8px 12px; border-radius: 10px; border: 1px solid transparent;
+    background: rgba(255,255,255,0.03); min-width: 68px; cursor: pointer;
+  }
+  .slot.active {
+    border-color: var(--accent);
+    background: rgba(255,255,255,0.1);
+    box-shadow: 0 0 16px rgba(0,0,0,0.4);
+  }
+  .swatch { width: 16px; height: 16px; border-radius: 4px; }
+  .slot span { font-size: 11px; color: var(--muted); }
+  .slot.active span { color: var(--text); font-weight: 600; }
+  .inspector {
+    position: fixed; bottom: 16px; right: 16px; z-index: 20; width: 260px;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.5);
+  }
+  .inspector label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .inspector input { width: 100%; cursor: text; }
+  .hint {
+    position: fixed; bottom: 16px; left: 16px; z-index: 20;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px; font-size: 11px; color: var(--muted);
+    line-height: 1.5;
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50; background: rgba(4,6,10,0.78);
+    backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: min(1040px, 96vw); height: min(760px, 90vh);
+    background: #0b0f18; border: 1px solid var(--border); border-radius: 16px;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0,0,0,0.7);
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+  }
+  .modal-body { flex: 1; overflow: auto; background: #07090e; display: flex; flex-direction: column; }
+  iframe#preview-frame { width: 100%; flex: 1; border: none; background: #fff; }
+  pre.code-out {
+    margin: 0; padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; color: #b7f5d8; white-space: pre-wrap; word-break: break-word; flex: 1; overflow: auto;
+  }
+  .extra-panel {
+    position: fixed; top: 68px; left: 16px; z-index: 20;
+    background: var(--panel); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; width: 230px; font-size: 11px; color: var(--muted);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .extra-panel strong { color: var(--text); font-size: 12px; }
+</style>
+</head>
+<body>
+<canvas id="bg-particles"></canvas>
+<div id="canvas-wrap"></div>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="logo-dot"></div>
+    <h1>BlockGrid</h1>
+    <span class="badge">Core Edition</span>
+  </div>
+  <div class="actions">
+    <button onclick="loadPreset('landing')">Landing</button>
+    <button onclick="loadPreset('portfolio')">Portfolio</button>
+    <button onclick="clearBlocks()">Clear</button>
+    <button onclick="openPreview()">Live Preview</button>
+    <button class="primary" onclick="openExport()">Export HTML</button>
+  </div>
+</div>
+
+
+
+<div class="hint">
+  <div><strong>Click</strong> place block &middot; <strong>Alt+Click / Right-Click</strong> remove</div>
+  <div><strong>Drag</strong> orbit &middot; <strong>Scroll</strong> zoom &middot; Keys <strong>1–5</strong> / <strong>X</strong></div>
+</div>
+
+<div class="hotbar" id="hotbar"></div>
+
+<div class="inspector">
+  <strong style="font-size:12px;">Selected Block</strong>
+  <label>Heading / Label
+    <input id="inp-label" type="text" placeholder="Click a block or edit..." />
+  </label>
+  <label>Subtext / Copy
+    <input id="inp-sub" type="text" placeholder="Optional description..." />
+  </label>
+  <div style="font-size:11px;color:var(--muted);" id="block-meta">No block selected</div>
+</div>
+
+<div class="modal-backdrop" id="preview-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <strong>BlockGrid — Live DOM Preview</strong>
+      <button onclick="closeModal('preview-modal')">Close</button>
+    </div>
+    <div class="modal-body">
+      <iframe id="preview-frame"></iframe>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="export-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <strong>Export Standalone index.html</strong>
+      <div style="display:flex;gap:8px;">
+        <button onclick="copyExport()">Copy HTML</button>
+        <button class="primary" onclick="downloadExport()">Download index.html</button>
+        <button onclick="closeModal('export-modal')">Close</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div style="padding:10px 14px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted);">
+        Deploy CLI: <code>npx wrangler pages deploy .</code> &nbsp;|&nbsp; <code>npx vercel --prod</code> &nbsp;|&nbsp; <code>gh repo create --public</code>
+      </div>
+      <pre class="code-out" id="export-code"></pre>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.168.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.168.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const STORAGE_KEY = 'voxel_builder_blockgrid_v1';
+const BLOCK_TYPES = [
+  { id: 'nav',    name: 'Nav',    color: '#38bdf8', h: 0.45 },
+  { id: 'hero',   name: 'Hero',   color: '#38bdf8', h: 1.15 },
+  { id: 'card',   name: 'Card',   color: '#a78bfa', h: 0.85 },
+  { id: 'cta',    name: 'CTA',    color: '#34d399', h: 0.65 },
+  { id: 'footer', name: 'Footer', color: '#94a3b8', h: 0.40 },
+];
+
+let activeTool = 'hero';
+let blocks = [];
+let selectedId = null;
+let meshMap = new Map();
+let appTheme = 'dark';
+let gridGap = 20;
+
+// Subtle particles
+const pCanvas = document.getElementById('bg-particles');
+const pCtx = pCanvas.getContext('2d');
+let particles = [];
+function resizeParticles() {
+  pCanvas.width = innerWidth; pCanvas.height = innerHeight;
+  particles = Array.from({length: 42}, () => ({
+    x: Math.random() * innerWidth, y: Math.random() * innerHeight,
+    vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.25,
+    r: Math.random() * 1.6 + 0.4
+  }));
+}
+resizeParticles();
+addEventListener('resize', resizeParticles);
+function drawParticles() {
+  pCtx.clearRect(0,0,pCanvas.width,pCanvas.height);
+  pCtx.fillStyle = '#38bdf844';
+  for (const p of particles) {
+    p.x = (p.x + p.vx + innerWidth) % innerWidth;
+    p.y = (p.y + p.vy + innerHeight) % innerHeight;
+    pCtx.beginPath(); pCtx.arc(p.x, p.y, p.r, 0, Math.PI*2); pCtx.fill();
+  }
+  requestAnimationFrame(drawParticles);
+}
+drawParticles();
+
+// Three.js scene
+const wrap = document.getElementById('canvas-wrap');
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(8, 9, 10);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+wrap.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 0.5, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+dir.position.set(8, 14, 10);
+scene.add(dir);
+
+const grid = new THREE.GridHelper(12, 12, 0x334155, 0x1e293b);
+scene.add(grid);
+
+const groundGeo = new THREE.PlaneGeometry(12, 12);
+const groundMat = new THREE.MeshBasicMaterial({ visible: false });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+const blockGroup = new THREE.Group();
+scene.add(blockGroup);
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(blocks)); } catch (e) {}
+}
+
+function renderHotbar() {
+  const hb = document.getElementById('hotbar');
+  hb.innerHTML = '';
+  BLOCK_TYPES.forEach((bt, idx) => {
+    const el = document.createElement('div');
+    el.className = 'slot' + (activeTool === bt.id ? ' active' : '');
+    el.innerHTML = `<div class="swatch" style="background:${bt.color}"></div><span>${idx+1}. ${bt.name}</span>`;
+    el.onclick = () => { activeTool = bt.id; renderHotbar(); };
+    hb.appendChild(el);
+  });
+  const erase = document.createElement('div');
+  erase.className = 'slot' + (activeTool === 'erase' ? ' active' : '');
+  erase.innerHTML = `<div class="swatch" style="background:#ef4444"></div><span>X. Erase</span>`;
+  erase.onclick = () => { activeTool = 'erase'; renderHotbar(); };
+  hb.appendChild(erase);
+}
+
+function rebuildScene() {
+  while (blockGroup.children.length) blockGroup.remove(blockGroup.children[0]);
+  meshMap.clear();
+  for (const b of blocks) {
+    const def = BLOCK_TYPES.find(t => t.id === b.type) || BLOCK_TYPES[1];
+    const h = def.h;
+    const geo = new THREE.BoxGeometry(0.94, h, 0.94);
+    const mat = new THREE.MeshStandardMaterial({
+      color: def.color,
+      roughness: 0.35,
+      metalness: 0.18,
+      emissive: b.id === selectedId ? def.color : '#000000',
+      emissiveIntensity: b.id === selectedId ? 0.35 : 0
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    const yPos = b.y + h / 2;
+    mesh.position.set(b.x, yPos, b.z);
+    mesh.userData.blockId = b.id;
+    blockGroup.add(mesh);
+    meshMap.set(b.id, mesh);
+
+    if ('blockgrid' === 'stackweb' && b.y > 0) {
+      const pillarGeo = new THREE.BoxGeometry(0.18, b.y, 0.18);
+      const pillarMat = new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.35 });
+      const pillar = new THREE.Mesh(pillarGeo, pillarMat);
+      pillar.position.set(b.x, b.y / 2, b.z);
+      blockGroup.add(pillar);
+    }
+  }
+  updateInspector();
+  if (typeof window.onBlocksChanged === 'function') window.onBlocksChanged(blocks);
+}
+
+function updateInspector() {
+  const b = blocks.find(item => item.id === selectedId);
+  const inpL = document.getElementById('inp-label');
+  const inpS = document.getElementById('inp-sub');
+  const meta = document.getElementById('block-meta');
+  if (!b) {
+    inpL.value = ''; inpS.value = ''; meta.textContent = 'No block selected';
+    return;
+  }
+  inpL.value = b.label || '';
+  inpS.value = b.sub || '';
+  meta.textContent = `${b.type.toUpperCase()} @ (x:${b.x}, y:${b.y}, z:${b.z})`;
+}
+
+document.getElementById('inp-label').addEventListener('input', e => {
+  const b = blocks.find(i => i.id === selectedId);
+  if (b) { b.label = e.target.value; saveState(); if (window.onBlocksChanged) window.onBlocksChanged(blocks); }
+});
+document.getElementById('inp-sub').addEventListener('input', e => {
+  const b = blocks.find(i => i.id === selectedId);
+  if (b) { b.sub = e.target.value; saveState(); if (window.onBlocksChanged) window.onBlocksChanged(blocks); }
+});
+
+let downPos = { x: 0, y: 0 };
+renderer.domElement.addEventListener('pointerdown', e => { downPos = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+renderer.domElement.addEventListener('pointerup', e => {
+  if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+
+  const hits = raycaster.intersectObjects([...meshMap.values(), ground]);
+  if (!hits.length) return;
+  const hit = hits[0];
+  const isErase = activeTool === 'erase' || e.button === 2 || e.altKey;
+
+  if (hit.object !== ground) {
+    const bid = hit.object.userData.blockId;
+    if (isErase) {
+      blocks = blocks.filter(b => b.id !== bid);
+      if (selectedId === bid) selectedId = null;
+      saveState(); rebuildScene(); return;
+    }
+    selectedId = bid;
+    const target = blocks.find(b => b.id === bid);
+    const n = hit.face.normal;
+    if (Math.abs(n.y) > 0.5 && n.y > 0) {
+      const nx = target.x, ny = target.y + 1, nz = target.z;
+      if (!blocks.some(b => b.x === nx && b.y === ny && b.z === nz)) {
+        const nb = { id: 'b' + Date.now() + Math.random().toString(16).slice(2,5), type: activeTool, x: nx, y: ny, z: nz, label: activeTool.toUpperCase(), sub: 'Built with BlockGrid' };
+        blocks.push(nb); selectedId = nb.id;
+      }
+    }
+    saveState(); rebuildScene();
+  } else if (!isErase) {
+    const gx = Math.round(hit.point.x);
+    const gz = Math.round(hit.point.z);
+    const existing = blocks.find(b => b.x === gx && b.z === gz && b.y === 0);
+    if (existing) { selectedId = existing.id; rebuildScene(); return; }
+    const nb = { id: 'b' + Date.now() + Math.random().toString(16).slice(2,5), type: activeTool, x: gx, y: 0, z: gz, label: activeTool.toUpperCase(), sub: 'Built with BlockGrid' };
+    blocks.push(nb); selectedId = nb.id;
+    saveState(); rebuildScene();
+  }
+});
+
+addEventListener('keydown', e => {
+  if (document.activeElement.tagName === 'INPUT') return;
+  if (e.key >= '1' && e.key <= '5') { activeTool = BLOCK_TYPES[parseInt(e.key)-1].id; renderHotbar(); }
+  if (e.key.toLowerCase() === 'x') { activeTool = 'erase'; renderHotbar(); }
+});
+
+window.loadPreset = function(name) {
+  if (name === 'landing') {
+    blocks = [
+      { id:'n1', type:'nav', x:-2, y:0, z:-3, label:'BlockGrid', sub:'Home · Features · Pricing' },
+      { id:'h1', type:'hero', x:0, y:1, z:-1, label:'Build Websites in 3D', sub:'Place blocks, compile clean HTML.' },
+      { id:'c1', type:'card', x:-2, y:0, z:1, label:'Fast Grid', sub:'Spatial rows to flex/grid bands.' },
+      { id:'c2', type:'card', x:0, y:0, z:1, label:'Y-Elevation', sub:'Height maps to lift & shadows.' },
+      { id:'c3', type:'card', x:2, y:0, z:1, label:'Clean Export', sub:'Zero runtime JS required.' },
+      { id:'cta1', type:'cta', x:0, y:1, z:3, label:'Launch Now', sub:'Deploy to Cloudflare or Vercel' },
+      { id:'f1', type:'footer', x:0, y:0, z:4, label:'© 2026 BlockGrid', sub:'Crafted spatially' },
+    ];
+  } else {
+    blocks = [
+      { id:'pn1', type:'nav', x:-1, y:0, z:-3, label:'Studio Portfolio', sub:'Work · About · Contact' },
+      { id:'ph1', type:'hero', x:0, y:1, z:-1, label:'Selected Projects', sub:'Interactive web & 3D systems.' },
+      { id:'pc1', type:'card', x:-1, y:0, z:1, label:'NOVA Fleet', sub:'Event workflow suite' },
+      { id:'pc2', type:'card', x:1, y:1, z:1, label:'ARTEX', sub:'Isolated AI agent runtime' },
+      { id:'pf1', type:'footer', x:0, y:0, z:3, label:'Available for Contracts', sub:'hello@example.com' },
+    ];
+  }
+  selectedId = blocks[1]?.id || blocks[0]?.id || null;
+  saveState(); rebuildScene();
+};
+
+window.clearBlocks = function() {
+  blocks = []; selectedId = null; saveState(); rebuildScene();
+};
+
+window.compileHTML = function() {
+  const rowsMap = new Map();
+  for (const b of blocks) {
+    if (!rowsMap.has(b.z)) rowsMap.set(b.z, []);
+    rowsMap.get(b.z).push(b);
+  }
+  const sortedZs = [...rowsMap.keys()].sort((a,b) => a - b);
+  const bodyBg = appTheme === 'light' ? '#f8fafc' : '#090d16';
+  const bodyFg = appTheme === 'light' ? '#0f172a' : '#e8edf5';
+  const cardBg = appTheme === 'light' ? '#ffffff' : 'rgba(255,255,255,0.04)';
+  const cardBd = appTheme === 'light' ? '#e2e8f0' : 'rgba(255,255,255,0.1)';
+
+  let sections = '';
+  for (const z of sortedZs) {
+    const row = rowsMap.get(z).sort((a,b) => a.x - b.x);
+    const cols = row.length;
+    sections += `  <section class="band" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr)); gap: ${gridGap}px;">
+`;
+    for (const b of row) {
+      const elev = b.y * 12;
+      const zIdx = b.y * 10 + 1;
+      const style = `transform: translateY(-${elev * 0.25}px); z-index: ${zIdx}; box-shadow: 0 ${elev + 4}px ${(elev + 8) * 1.6}px rgba(0,0,0,${b.y > 0 ? 0.35 : 0.14});`;
+      const lbl = (b.label || b.type).replace(/</g,'&lt;');
+      const sub = (b.sub || '').replace(/</g,'&lt;');
+      if (b.type === 'nav') {
+        sections += `    <header class="blk nav" style="${style}"><strong>${lbl}</strong><span>${sub}</span></header>
+`;
+      } else if (b.type === 'hero') {
+        sections += `    <div class="blk hero" style="${style}"><h1>${lbl}</h1><p>${sub}</p></div>
+`;
+      } else if (b.type === 'cta') {
+        sections += `    <div class="blk cta" style="${style}"><a class="btn" href="#">${lbl}</a><p>${sub}</p></div>
+`;
+      } else if (b.type === 'footer') {
+        sections += `    <footer class="blk footer" style="${style}"><span>${lbl}</span><small>${sub}</small></footer>
+`;
+      } else {
+        sections += `    <article class="blk card" style="${style}"><h3>${lbl}</h3><p>${sub}</p></article>
+`;
+      }
+    }
+    sections += `  </section>
+`;
+  }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BlockGrid Export</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: ${bodyBg}; color: ${bodyFg}; padding: 32px 20px; line-height: 1.5; }
+  .wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: ${gridGap}px; }
+  .band { display: grid; align-items: stretch; }
+  .blk { position: relative; background: ${cardBg}; border: 1px solid ${cardBd}; border-radius: 14px; padding: 20px 24px; }
+  .nav { display: flex; justify-content: space-between; align-items: center; }
+  .hero { padding: 48px 32px; background: linear-gradient(135deg, #38bdf822, #818cf822); border-color: #38bdf855; }
+  .hero h1 { font-size: clamp(26px, 4vw, 44px); margin-bottom: 10px; }
+  .cta { text-align: center; padding: 28px; }
+  .btn { display: inline-block; padding: 10px 22px; border-radius: 99px; background: linear-gradient(135deg, #38bdf8, #818cf8); color: #07090e; font-weight: 700; text-decoration: none; margin-bottom: 8px; }
+  .footer { display: flex; justify-content: space-between; font-size: 13px; opacity: 0.78; }
+  @media (max-width: 720px) { .band { grid-template-columns: 1fr !important; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+${sections}
+</main>
+</body>
+</html>`;
+};
+
+window.openPreview = function() {
+  document.getElementById('preview-frame').srcdoc = window.compileHTML();
+  document.getElementById('preview-modal').classList.add('open');
+};
+window.openExport = function() {
+  document.getElementById('export-code').textContent = window.compileHTML();
+  document.getElementById('export-modal').classList.add('open');
+};
+window.closeModal = function(id) { document.getElementById(id).classList.remove('open'); };
+window.copyExport = function() { navigator.clipboard.writeText(window.compileHTML()); };
+window.downloadExport = function() {
+  const blob = new Blob([window.compileHTML()], { type: 'text/html' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'index.html';
+  a.click();
+};
+
+
+
+try {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) { blocks = JSON.parse(saved); }
+} catch (e) {}
+if (!blocks.length) window.loadPreset('landing');
+else rebuildScene();
+
+renderHotbar();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
