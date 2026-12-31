@@ -6,10 +6,10 @@ KubeOps is the source and prototype repository for NOVA's visual developer-build
 
 | File | What it contains | Best way to start |
 |---|---|---|
-| `blockgrid_3d_voxel_website_builder.html` | A 3D spatial/block-grid website builder prototype | Open the HTML file in a modern browser |
-| `gridcraft_blueprint_layout_systems_edition.html` | A visual CSS Grid layout and blueprint prototype | Open the HTML file in a modern browser |
-| `voxel-web-builders-suite.zip` | A packaged snapshot of the five visual builder editions | Inspect the archive, then extract to a working copy |
-| `voxel-master-suite-v5.zip` | A larger master snapshot with the v5 contract and companion material | Inspect the archive and its included README/license files before using it |
+| [BlockGrid prototype](./blockgrid_3d_voxel_website_builder.html) | A 3D spatial/block-grid website builder prototype | Open the HTML file in a modern browser |
+| [GridCraft prototype](./gridcraft_blueprint_layout_systems_edition.html) | A visual CSS Grid layout and blueprint prototype | Open the HTML file in a modern browser |
+| [Download the five-builder suite](./voxel-web-builders-suite.zip) | A packaged snapshot of the five visual builder editions | Inspect the archive, then extract to a working copy |
+| [Download the master suite v5](./voxel-master-suite-v5.zip) | A larger master snapshot with the v5 contract and companion material | Inspect the archive and its included README/license files before using it |
 | `LICENSE` | Repository license | Review before redistributing or incorporating source |
 
 The five integrated builders are:
@@ -21,6 +21,14 @@ The five integrated builders are:
 5. **DOMBlocks** — semantic HTML structure and DOM inspection.
 
 The standalone HTML files are prototypes, not native desktop installers. The ZIPs are source snapshots, not proof of a signed or production-ready package.
+
+## Downloads
+
+- [Download all KubeOps repository files](https://github.com/ebk1996/KubeOps/archive/refs/heads/main.zip)
+- [Download the five-builder suite](https://github.com/ebk1996/KubeOps/raw/refs/heads/main/voxel-web-builders-suite.zip)
+- [Download the master suite v5](https://github.com/ebk1996/KubeOps/raw/refs/heads/main/voxel-master-suite-v5.zip)
+- [Open BlockGrid prototype](https://github.com/ebk1996/KubeOps/blob/main/blockgrid_3d_voxel_website_builder.html)
+- [Open GridCraft prototype](https://github.com/ebk1996/KubeOps/blob/main/gridcraft_blueprint_layout_systems_edition.html)
 
 ## Get started
 
