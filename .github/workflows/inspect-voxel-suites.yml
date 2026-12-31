@@ -1,0 +1,31 @@
+name: Inspect Voxel Suite Archives
+on:
+  push:
+    branches:
+      - inspect/extract-voxel-suites
+    paths:
+      - .github/workflows/inspect-voxel-suites.yml
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract both uploaded suites
+        run: |
+          set -euo pipefail
+          mkdir -p extracted/master extracted/web-builders
+          unzip -q voxel-master-suite-v5.zip -d extracted/master
+          unzip -q voxel-web-builders-suite.zip -d extracted/web-builders
+          find extracted -type f -printf '%p\t%s bytes\n' | sort > extracted/CONTENTS.txt
+          echo "=== ARCHIVE CONTENTS ==="
+          cat extracted/CONTENTS.txt
+          echo "=== HTML TITLES / APP IDENTIFIERS ==="
+          grep -RniE '<title>|app(name|Name)|product(name|Name)|KubeKraft|BlockGrid|GridCraft' extracted --include='*.html' --include='*.json' --include='*.md' || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voxel-suite-extracted
+          path: extracted/
+          if-no-files-found: error
+          retention-days: 2
